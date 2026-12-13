@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>The Art Kommune — Tax Invoice Generator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,7 +10,16 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Mobile Sticky View Switcher (Shown <= 1050px) -->
+  <nav class="mobile-nav-bar no-print" aria-label="Mobile view switch">
+    <div class="mobile-tabs" role="tablist">
+      <button type="button" id="btn-mobile-edit" class="mobile-tab-btn active" role="tab" aria-selected="true">Edit Invoice</button>
+      <button type="button" id="btn-mobile-preview" class="mobile-tab-btn" role="tab" aria-selected="false">Preview A4</button>
+    </div>
+    <div class="mobile-total-pill" id="mobile-total-pill">₹ 0.00</div>
+  </nav>
+
+  <div class="app-shell" id="app-shell" data-mobile-view="edit">
     <!-- Left Editor Panel (Hidden on Print) -->
     <aside class="editor-panel no-print" aria-label="Invoice Editor">
       <header class="editor-header">
@@ -231,12 +240,14 @@
           <span id="zoom-label">Fit</span>
           <button type="button" id="btn-zoom-in" class="btn btn-xs btn-ghost" title="Zoom in">+</button>
           <button type="button" id="btn-zoom-fit" class="btn btn-xs btn-ghost">Fit</button>
+          <button type="button" id="btn-preview-print" class="btn btn-xs btn-primary mobile-only-btn">Print / PDF</button>
         </div>
       </div>
 
       <div class="preview-stage" id="preview-stage">
-        <!-- Exact A4 Invoice Sheet -->
-        <article class="invoice-sheet" id="invoice-sheet">
+        <div class="preview-scale-wrap" id="preview-scale-wrap">
+          <!-- Exact A4 Invoice Sheet -->
+          <article class="invoice-sheet" id="invoice-sheet">
           <!-- Top Header -->
           <div class="inv-header">
             <div class="inv-title-wrap">
@@ -370,6 +381,7 @@
             </div>
           </div>
         </article>
+        </div>
       </div>
     </main>
   </div>

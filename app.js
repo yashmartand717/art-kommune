@@ -343,7 +343,12 @@
     btnClearSign: document.getElementById('btn-clear-sign'),
 
     // Preview sheet elements
+    appShell: document.getElementById('app-shell'),
+    btnMobileEdit: document.getElementById('btn-mobile-edit'),
+    btnMobilePreview: document.getElementById('btn-mobile-preview'),
+    mobileTotalPill: document.getElementById('mobile-total-pill'),
     previewStage: document.getElementById('preview-stage'),
+    previewScaleWrap: document.getElementById('preview-scale-wrap'),
     invoiceSheet: document.getElementById('invoice-sheet'),
     invLogoImg: document.getElementById('inv-logo-img'),
     pvClientName: document.getElementById('pv-client-name'),
@@ -379,6 +384,7 @@
     btnNew: document.getElementById('btn-new'),
     btnSave: document.getElementById('btn-save'),
     btnPrint: document.getElementById('btn-print'),
+    btnPreviewPrint: document.getElementById('btn-preview-print'),
     btnHistory: document.getElementById('btn-history'),
     historyCount: document.getElementById('history-count'),
     historyModal: document.getElementById('history-modal'),
@@ -541,6 +547,9 @@
     el.sumRoundoffLine.classList.toggle('hidden', !roundoffActive);
     el.sumRoundoff.textContent = `₹ ${formatSignedINR(calc.roundOff)}`;
     el.sumTotal.textContent = `₹ ${formatINR(calc.grandTotal)}`;
+    if (el.mobileTotalPill) {
+      el.mobileTotalPill.textContent = `₹ ${formatINR(calc.grandTotal)}`;
+    }
 
     if (document.activeElement !== el.inpRoundoffAmount) {
       el.inpRoundoffAmount.value = calc.roundOff.toFixed(2);
@@ -668,6 +677,7 @@
 
     updateHistoryBadge();
     saveDraft();
+    requestAnimationFrame(applyZoom);
   }
 
   function updateHistoryBadge() {
@@ -675,13 +685,25 @@
   }
 
   // Zoom Handling
+  function getStagePaddingX() {
+    const cs = window.getComputedStyle(el.previewStage);
+    return (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  }
+
+  function getCurrentScale() {
+    const sheetWidthPx = el.invoiceSheet.offsetWidth || 794;
+    const stageWidth = Math.max(200, el.previewStage.clientWidth - getStagePaddingX());
+    return Math.min(1, Math.max(0.28, stageWidth / sheetWidthPx));
+  }
+
   function applyZoom() {
     const sheetWidthPx = el.invoiceSheet.offsetWidth || 794;
-    const stageWidth = el.previewStage.clientWidth - 44;
+    const naturalHeight = el.invoiceSheet.offsetHeight || 1122;
     let scale = 1;
 
     if (zoomMode === 'fit') {
-      scale = Math.min(1, Math.max(0.45, stageWidth / sheetWidthPx));
+      if (el.previewStage.clientWidth <= 0) return;
+      scale = getCurrentScale();
       el.zoomLabel.textContent = `Fit (${Math.round(scale * 100)}%)`;
     } else {
       scale = zoomMode;
@@ -689,9 +711,8 @@
     }
 
     el.invoiceSheet.style.transform = `scale(${scale})`;
-    // Compensate bottom margin so scroll container doesn't leave giant empty space when scaled down
-    const naturalHeight = el.invoiceSheet.offsetHeight;
-    el.invoiceSheet.style.marginBottom = `${(scale - 1) * naturalHeight}px`;
+    el.previewScaleWrap.style.width = `${Math.round(sheetWidthPx * scale)}px`;
+    el.previewScaleWrap.style.height = `${Math.round(naturalHeight * scale)}px`;
   }
 
   // File Reader Helper
@@ -887,7 +908,7 @@
     });
 
     // Toolbar Actions
-    el.btnPrint.addEventListener('click', () => {
+    function triggerPrint() {
       const prevTitle = document.title;
       const safeInv = (state.invoiceNo || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_');
       const safeClient = (state.clientName || 'Client').trim().slice(0, 28).replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -896,7 +917,32 @@
       setTimeout(() => {
         document.title = prevTitle;
       }, 400);
-    });
+    }
+
+    el.btnPrint.addEventListener('click', triggerPrint);
+    el.btnPreviewPrint.addEventListener('click', triggerPrint);
+
+    // Mobile Tab Switcher
+    function setMobileView(view) {
+      el.appShell.dataset.mobileView = view;
+      const isPreview = view === 'preview';
+      el.btnMobileEdit.classList.toggle('active', !isPreview);
+      el.btnMobileEdit.setAttribute('aria-selected', String(!isPreview));
+      el.btnMobilePreview.classList.toggle('active', isPreview);
+      el.btnMobilePreview.setAttribute('aria-selected', String(isPreview));
+      if (isPreview) {
+        zoomMode = 'fit';
+        requestAnimationFrame(() => {
+          applyZoom();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    el.btnMobileEdit.addEventListener('click', () => setMobileView('edit'));
+    el.btnMobilePreview.addEventListener('click', () => setMobileView('preview'));
 
     el.btnNew.addEventListener('click', () => {
       const currentSeller = { ...state.seller };
@@ -998,7 +1044,7 @@
     // Zoom Controls
     el.btnZoomOut.addEventListener('click', () => {
       const current = zoomMode === 'fit' ? getCurrentScale() : zoomMode;
-      zoomMode = Math.max(0.45, round2(current - 0.1));
+      zoomMode = Math.max(0.28, round2(current - 0.1));
       applyZoom();
     });
 
@@ -1016,12 +1062,6 @@
     window.addEventListener('resize', () => {
       if (zoomMode === 'fit') applyZoom();
     });
-  }
-
-  function getCurrentScale() {
-    const sheetWidthPx = el.invoiceSheet.offsetWidth || 794;
-    const stageWidth = el.previewStage.clientWidth - 44;
-    return Math.min(1, Math.max(0.45, stageWidth / sheetWidthPx));
   }
 
   function incrementInvoiceNo(invNo) {
