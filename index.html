@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Art Kommune — Tax Invoice Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Editor Panel (Hidden on Print) -->
+    <aside class="editor-panel no-print" aria-label="Invoice Editor">
+      <header class="editor-header">
+        <div class="brand-badge">
+          <img src="assets/logo.jpg" alt="The Art Kommune" class="brand-thumb" />
+          <div>
+            <h1>Invoice Generator</h1>
+            <p>The Art Kommune · GST Billing</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btn-new" class="btn btn-ghost" title="Start a new invoice">New</button>
+          <button type="button" id="btn-history" class="btn btn-ghost" title="View saved invoices">History (<span id="history-count">0</span>)</button>
+          <button type="button" id="btn-save" class="btn btn-secondary" title="Save invoice locally">Save</button>
+          <button type="button" id="btn-print" class="btn btn-primary" title="Print or Save as PDF">Print / PDF</button>
+        </div>
+      </header>
+
+      <div class="editor-scroll">
+        <!-- Section: Invoice Metadata & Client -->
+        <section class="card">
+          <div class="card-header">
+            <h2>Invoice &amp; Client Details</h2>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="inp-invoice-no">Invoice No.</label>
+              <input type="text" id="inp-invoice-no" placeholder="09-2627" />
+            </div>
+            <div class="field">
+              <label for="inp-invoice-date">Invoice Date</label>
+              <input type="date" id="inp-invoice-date" />
+            </div>
+            <div class="field span-2">
+              <label for="inp-project">Project</label>
+              <input type="text" id="inp-project" placeholder="CHANDIGARH RAILWAY STATION" />
+            </div>
+            <div class="field span-2">
+              <label for="inp-client-name">Name of the Client</label>
+              <input type="text" id="inp-client-name" placeholder="AHLUWALIACONTRACT (I) LTD" />
+            </div>
+            <div class="field span-2">
+              <label for="inp-client-address">Client Address</label>
+              <textarea id="inp-client-address" rows="2" placeholder="Lal Bahadur Shastri International Airport,&#10;Varanasi"></textarea>
+            </div>
+            <div class="field span-2">
+              <label for="inp-client-gstin">Client GSTIN <span class="muted">(optional — shown on invoice only if filled)</span></label>
+              <input type="text" id="inp-client-gstin" placeholder="e.g. 09AAACA1234A1Z5" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Section: Line Items -->
+        <section class="card">
+          <div class="card-header">
+            <h2>Line Items</h2>
+            <button type="button" id="btn-add-item" class="btn btn-sm btn-secondary">+ Add Item</button>
+          </div>
+          <div id="items-editor-list" class="items-editor-list"></div>
+        </section>
+
+        <!-- Section: GST / CGST / SGST & Round Off Calculator -->
+        <section class="card">
+          <div class="card-header">
+            <h2>Tax &amp; Round Off Calculator</h2>
+          </div>
+
+          <div class="calc-group">
+            <label class="group-label">Tax Type (Selectable)</label>
+            <div class="segmented" id="tax-mode-group" role="group" aria-label="Tax Type">
+              <button type="button" class="seg-btn active" data-tax-mode="IGST">IGST</button>
+              <button type="button" class="seg-btn" data-tax-mode="CGST_SGST">CGST + SGST</button>
+              <button type="button" class="seg-btn" data-tax-mode="GST">GST</button>
+              <button type="button" class="seg-btn" data-tax-mode="NONE">No Tax</button>
+            </div>
+          </div>
+
+          <div class="calc-row">
+            <div class="calc-group flex-1">
+              <label class="group-label">GST Rate (%)</label>
+              <div class="rate-pills" id="gst-rate-pills">
+                <button type="button" class="pill-btn" data-rate="0">0%</button>
+                <button type="button" class="pill-btn" data-rate="5">5%</button>
+                <button type="button" class="pill-btn" data-rate="12">12%</button>
+                <button type="button" class="pill-btn active" data-rate="18">18%</button>
+                <button type="button" class="pill-btn" data-rate="28">28%</button>
+                <div class="custom-rate-wrap">
+                  <input type="number" id="inp-gst-rate" min="0" max="100" step="0.01" value="18" aria-label="Custom GST rate percentage" />
+                  <span>%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top: 10px;">
+            <div class="field">
+              <label for="sel-tax-basis">Calculation Basis</label>
+              <select id="sel-tax-basis">
+                <option value="exclusive">Exclusive (Extra on Subtotal)</option>
+                <option value="inclusive">Inclusive (Included in Rate)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sel-roundoff">Round Off</label>
+              <select id="sel-roundoff">
+                <option value="nearest">Auto (Nearest ₹1)</option>
+                <option value="up">Round Up (Ceil ₹1)</option>
+                <option value="down">Round Down (Floor ₹1)</option>
+                <option value="custom">Custom (Manual)</option>
+                <option value="off">Off (Exact Paise)</option>
+              </select>
+            </div>
+            <div class="field span-2">
+              <div class="label-with-action">
+                <label for="inp-roundoff-amount">Round Off Amount (₹) <span class="muted">(editable, e.g. -0.45 or +0.50)</span></label>
+                <button type="button" id="btn-auto-roundoff" class="link-btn">Auto Nearest</button>
+              </div>
+              <input type="number" id="inp-roundoff-amount" step="0.01" placeholder="0.00" />
+            </div>
+          </div>
+
+          <div class="calc-options-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-tax-extra-word" checked />
+              <span>Show "extra" in tax label (e.g. IGST extra (18%))</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-show-zero-roundoff" checked />
+              <span>Always show Round Off row when enabled</span>
+            </label>
+          </div>
+
+          <div class="calc-summary-box" id="calc-summary-box">
+            <div class="sum-line"><span>Taxable Subtotal</span><strong id="sum-subtotal">₹ 0.00</strong></div>
+            <div class="sum-line" id="sum-tax-line-1"><span id="sum-tax-label-1">IGST (18%)</span><strong id="sum-tax-val-1">₹ 0.00</strong></div>
+            <div class="sum-line hidden" id="sum-tax-line-2"><span id="sum-tax-label-2">SGST (9%)</span><strong id="sum-tax-val-2">₹ 0.00</strong></div>
+            <div class="sum-line" id="sum-roundoff-line"><span>Round Off</span><strong id="sum-roundoff">₹ 0.00</strong></div>
+            <div class="sum-line total"><span>Grand Total (INR)</span><strong id="sum-total">₹ 0.00</strong></div>
+          </div>
+
+          <div class="field" style="margin-top: 10px;">
+            <div class="label-with-action">
+              <label for="inp-amount-words">Amount in Words (INR)</label>
+              <button type="button" id="btn-auto-words" class="link-btn">Reset to Auto</button>
+            </div>
+            <input type="text" id="inp-amount-words" placeholder="Auto-generated from total..." />
+          </div>
+        </section>
+
+        <!-- Section: Seller & Footer Settings (Collapsible) -->
+        <details class="card">
+          <summary class="card-header clickable">
+            <h2>Seller Details, Declaration &amp; Signatory</h2>
+            <span class="muted">Click to edit</span>
+          </summary>
+          <div class="form-grid" style="margin-top: 12px;">
+            <div class="field span-2">
+              <label for="inp-seller-name">Company Name (for Signatory)</label>
+              <input type="text" id="inp-seller-name" />
+            </div>
+            <div class="field span-2">
+              <label for="inp-seller-addr1">Address Line 1</label>
+              <input type="text" id="inp-seller-addr1" />
+            </div>
+            <div class="field">
+              <label for="inp-seller-addr2">City / Pin / Country</label>
+              <input type="text" id="inp-seller-addr2" />
+            </div>
+            <div class="field">
+              <label for="inp-seller-mobile">Mobile</label>
+              <input type="text" id="inp-seller-mobile" />
+            </div>
+            <div class="field">
+              <label for="inp-seller-gstin">Seller GSTIN</label>
+              <input type="text" id="inp-seller-gstin" />
+            </div>
+            <div class="field">
+              <label for="inp-seller-email">Email</label>
+              <input type="email" id="inp-seller-email" />
+            </div>
+            <div class="field">
+              <label for="inp-seller-state">State</label>
+              <input type="text" id="inp-seller-state" />
+            </div>
+            <div class="field">
+              <label for="inp-seller-state-code">State Code</label>
+              <input type="text" id="inp-seller-state-code" />
+            </div>
+            <div class="field span-2">
+              <label for="inp-declaration">Declaration Text</label>
+              <textarea id="inp-declaration" rows="2"></textarea>
+            </div>
+            <div class="field">
+              <label for="inp-signatory-label">Signatory Label</label>
+              <input type="text" id="inp-signatory-label" />
+            </div>
+            <div class="field">
+              <label for="inp-sign-file">Signature / Stamp Image <span class="muted">(optional)</span></label>
+              <div class="file-row">
+                <input type="file" id="inp-sign-file" accept="image/*" />
+                <button type="button" id="btn-clear-sign" class="btn btn-xs btn-ghost">Clear</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </aside>
+
+    <!-- Right Live A4 Preview Area -->
+    <main class="preview-panel">
+      <div class="preview-toolbar no-print">
+        <div class="preview-status">
+          <span class="dot"></span>
+          <span>Live A4 Invoice Preview</span>
+        </div>
+        <div class="zoom-controls">
+          <button type="button" id="btn-zoom-out" class="btn btn-xs btn-ghost" title="Zoom out">−</button>
+          <span id="zoom-label">Fit</span>
+          <button type="button" id="btn-zoom-in" class="btn btn-xs btn-ghost" title="Zoom in">+</button>
+          <button type="button" id="btn-zoom-fit" class="btn btn-xs btn-ghost">Fit</button>
+        </div>
+      </div>
+
+      <div class="preview-stage" id="preview-stage">
+        <!-- Exact A4 Invoice Sheet -->
+        <article class="invoice-sheet" id="invoice-sheet">
+          <!-- Top Header -->
+          <div class="inv-header">
+            <div class="inv-title-wrap">
+              <h1 class="inv-title">Tax Invoice</h1>
+              <div class="inv-title-accent"></div>
+            </div>
+            <div class="inv-logo-wrap">
+              <img id="inv-logo-img" src="assets/logo.jpg" alt="The Art Kommune Logo" />
+            </div>
+          </div>
+
+          <div class="inv-red-rule"></div>
+
+          <!-- Client & Seller Details Grid -->
+          <div class="inv-parties-grid">
+            <div class="inv-client-col">
+              <div class="inv-label-red">NAME OF THE CLIENT</div>
+              <div class="inv-client-name" id="pv-client-name">AHLUWALIACONTRACT (I) LTD</div>
+              <div class="inv-client-addr" id="pv-client-address"></div>
+              <div class="inv-client-gstin hidden" id="pv-client-gstin-wrap">
+                <strong>GSTIN</strong> <span id="pv-client-gstin"></span>
+              </div>
+            </div>
+            <div class="inv-seller-col">
+              <div id="pv-seller-addr1">250, Ground Floor, Kailash Hills, East of Kailash</div>
+              <div>
+                <span id="pv-seller-addr2">New Delhi 110065, India</span>
+                <span class="pipe-sep">|</span>
+                <span>Mobile <span id="pv-seller-mobile">+91 98990 97791</span></span>
+              </div>
+              <div class="inv-seller-gstin">
+                <strong>GSTIN <span id="pv-seller-gstin">07BLJPS6061G2ZS</span></strong>
+              </div>
+              <div>
+                <span>State <span id="pv-seller-state">Delhi</span></span>
+                <span class="pipe-sep">|</span>
+                <span>State code <span id="pv-seller-state-code">07</span></span>
+              </div>
+              <div id="pv-seller-email">theartkommune1@gmail.com</div>
+            </div>
+          </div>
+
+          <!-- Project / Invoice No / Date Strip -->
+          <div class="inv-meta-grid">
+            <div class="inv-meta-cell">
+              <div class="inv-label-red">PROJECT</div>
+              <div class="inv-meta-val" id="pv-project">CHANDIGARH RAILWAY STATION</div>
+            </div>
+            <div class="inv-meta-cell">
+              <div class="inv-label-red">INVOICE NO.</div>
+              <div class="inv-meta-val" id="pv-invoice-no">09-2627</div>
+            </div>
+            <div class="inv-meta-cell">
+              <div class="inv-label-red">INVOICE DATE</div>
+              <div class="inv-meta-val" id="pv-invoice-date">13/12/2026</div>
+            </div>
+          </div>
+
+          <!-- Main Table Area -->
+          <div class="inv-table-wrap">
+            <!-- Header Row -->
+            <div class="inv-table-head">
+              <div class="col-sno">S NO.</div>
+              <div class="col-desc">DESCRIPTION</div>
+              <div class="col-hsn">HSN</div>
+              <div class="col-qty">QTY</div>
+              <div class="col-rate">RATE (INR)</div>
+              <div class="col-amt">AMOUNT (INR)</div>
+            </div>
+
+            <!-- Items Body with Full-Height Column Lines & Center Watermark -->
+            <div class="inv-table-body" id="inv-table-body">
+              <!-- Center Watermark -->
+              <div class="inv-watermark" id="inv-watermark">
+                <img id="inv-watermark-img" src="assets/logo.jpg" alt="" />
+              </div>
+
+              <!-- Vertical Column Dividers -->
+              <div class="inv-col-guides" aria-hidden="true">
+                <div class="col-sno"></div>
+                <div class="col-desc"></div>
+                <div class="col-hsn"></div>
+                <div class="col-qty"></div>
+                <div class="col-rate"></div>
+                <div class="col-amt"></div>
+              </div>
+
+              <!-- Dynamic Line Item Rows -->
+              <div class="inv-rows-layer" id="pv-items-rows"></div>
+            </div>
+
+            <!-- Totals Section -->
+            <div class="inv-totals-grid">
+              <div class="inv-totals-blank"></div>
+              <div class="inv-totals-rows" id="pv-totals-rows"></div>
+            </div>
+
+            <!-- Amount in Words -->
+            <div class="inv-words-box">
+              <div class="inv-label-red">AMOUNT IN WORDS (INR)</div>
+              <div class="inv-words-val" id="pv-amount-words"></div>
+            </div>
+
+            <!-- Declaration & Signatory -->
+            <div class="inv-sign-grid">
+              <div class="inv-decl-col">
+                <div class="inv-label-red">DECLARATION</div>
+                <div class="inv-decl-text" id="pv-declaration"></div>
+              </div>
+              <div class="inv-auth-col">
+                <div class="inv-for-company" id="pv-for-company">For The Art Kommune</div>
+                <div class="inv-sign-img-slot">
+                  <img id="pv-sign-img" class="hidden" alt="Authorised Signature" />
+                </div>
+                <div class="inv-auth-label" id="pv-signatory-label">Authorised signatory</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer -->
+          <div class="inv-footer-wrap">
+            <div class="inv-red-rule"></div>
+            <div class="inv-footer-text">
+              <div>
+                Registered Office <span class="pipe-sep">|</span>
+                <span id="pv-footer-address">250, Ground Floor, Kailash Hills, East of Kailash, New Delhi 110065, India</span>
+              </div>
+              <div class="inv-footer-gstin">
+                <strong>GSTIN <span id="pv-footer-gstin">07BLJPS6061G2ZS</span></strong>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </main>
+  </div>
+
+  <!-- Saved History Modal -->
+  <div class="modal-backdrop hidden no-print" id="history-modal" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="history-modal-title">Saved Invoices</h2>
+        <div class="modal-actions">
+          <button type="button" id="btn-export-json" class="btn btn-xs btn-secondary">Export Backup</button>
+          <label class="btn btn-xs btn-ghost file-btn">
+            Import Backup
+            <input type="file" id="inp-import-json" accept="application/json" hidden />
+          </label>
+          <button type="button" id="btn-close-history" class="btn btn-xs btn-ghost">Close</button>
+        </div>
+      </div>
+      <div class="modal-body" id="history-list"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
