@@ -347,38 +347,11 @@
     btnMobileEdit: document.getElementById('btn-mobile-edit'),
     btnMobilePreview: document.getElementById('btn-mobile-preview'),
     mobileTotalPill: document.getElementById('mobile-total-pill'),
+    previewPageCount: document.getElementById('preview-page-count'),
     previewStage: document.getElementById('preview-stage'),
     previewScaleWrap: document.getElementById('preview-scale-wrap'),
-    invoiceSheet: document.getElementById('invoice-sheet'),
-    invLogoImg: document.getElementById('inv-logo-img'),
-    pvClientName: document.getElementById('pv-client-name'),
-    pvClientAddress: document.getElementById('pv-client-address'),
-    pvClientGstinWrap: document.getElementById('pv-client-gstin-wrap'),
-    pvClientGstin: document.getElementById('pv-client-gstin'),
-
-    pvSellerAddr1: document.getElementById('pv-seller-addr1'),
-    pvSellerAddr2: document.getElementById('pv-seller-addr2'),
-    pvSellerMobile: document.getElementById('pv-seller-mobile'),
-    pvSellerGstin: document.getElementById('pv-seller-gstin'),
-    pvSellerState: document.getElementById('pv-seller-state'),
-    pvSellerStateCode: document.getElementById('pv-seller-state-code'),
-    pvSellerEmail: document.getElementById('pv-seller-email'),
-
-    pvProject: document.getElementById('pv-project'),
-    pvInvoiceNo: document.getElementById('pv-invoice-no'),
-    pvInvoiceDate: document.getElementById('pv-invoice-date'),
-
-    invWatermark: document.getElementById('inv-watermark'),
-    invWatermarkImg: document.getElementById('inv-watermark-img'),
-    pvItemsRows: document.getElementById('pv-items-rows'),
-    pvTotalsRows: document.getElementById('pv-totals-rows'),
-    pvAmountWords: document.getElementById('pv-amount-words'),
-    pvDeclaration: document.getElementById('pv-declaration'),
-    pvForCompany: document.getElementById('pv-for-company'),
-    pvSignImg: document.getElementById('pv-sign-img'),
-    pvSignatoryLabel: document.getElementById('pv-signatory-label'),
-    pvFooterAddress: document.getElementById('pv-footer-address'),
-    pvFooterGstin: document.getElementById('pv-footer-gstin'),
+    previewPagesInner: document.getElementById('preview-pages-inner'),
+    measureSandbox: document.getElementById('measure-sandbox'),
 
     // Toolbar & History Modal
     btnNew: document.getElementById('btn-new'),
@@ -511,99 +484,100 @@
     return escapeHtml(str).replace(/"/g, '&quot;');
   }
 
-  // Render Preview & Calculator Summary
-  function renderPreview() {
-    const calc = calculateTotals(state);
+  // Sheet HTML Builders (shared across single & multi-page letterhead sheets)
+  function buildLetterheadHtml() {
+    return `
+      <div class="inv-header">
+        <div class="inv-title-wrap">
+          <h1 class="inv-title">Tax Invoice</h1>
+          <div class="inv-title-accent"></div>
+        </div>
+        <div class="inv-logo-wrap">
+          <img src="${DEFAULT_LOGO_SRC}" alt="The Art Kommune Logo" />
+        </div>
+      </div>
+      <div class="inv-red-rule"></div>
+    `;
+  }
 
-    // Auto Amount in Words unless manually overridden
-    if (!state.manualAmountWords) {
-      state.amountWords = numberToIndianWords(calc.grandTotal);
-      el.inpAmountWords.value = state.amountWords;
-    }
-
-    // Update Editor Calculator Summary Box
-    el.sumSubtotal.textContent = `₹ ${formatINR(calc.taxableSubtotal)}`;
-
-    if (state.taxMode === 'CGST_SGST') {
-      const halfRate = round2(calc.effectiveRate / 2);
-      el.sumTaxLine1.classList.remove('hidden');
-      el.sumTaxLine2.classList.remove('hidden');
-      el.sumTaxLabel1.textContent = `CGST (${formatRateLabel(halfRate)})`;
-      el.sumTaxVal1.textContent = `₹ ${formatINR(calc.cgst)}`;
-      el.sumTaxLabel2.textContent = `SGST (${formatRateLabel(halfRate)})`;
-      el.sumTaxVal2.textContent = `₹ ${formatINR(calc.sgst)}`;
-    } else if (state.taxMode === 'IGST' || state.taxMode === 'GST') {
-      el.sumTaxLine1.classList.remove('hidden');
-      el.sumTaxLine2.classList.add('hidden');
-      el.sumTaxLabel1.textContent = `${state.taxMode} (${formatRateLabel(calc.effectiveRate)})`;
-      el.sumTaxVal1.textContent = `₹ ${formatINR(calc.totalTax)}`;
-    } else {
-      el.sumTaxLine1.classList.add('hidden');
-      el.sumTaxLine2.classList.add('hidden');
-    }
-
-    const roundoffActive = state.roundOffMode !== 'off';
-    const showRoundOffRow = roundoffActive && (state.showZeroRoundOff || calc.roundOff !== 0 || state.roundOffMode === 'custom');
-    el.sumRoundoffLine.classList.toggle('hidden', !roundoffActive);
-    el.sumRoundoff.textContent = `₹ ${formatSignedINR(calc.roundOff)}`;
-    el.sumTotal.textContent = `₹ ${formatINR(calc.grandTotal)}`;
-    if (el.mobileTotalPill) {
-      el.mobileTotalPill.textContent = `₹ ${formatINR(calc.grandTotal)}`;
-    }
-
-    if (document.activeElement !== el.inpRoundoffAmount) {
-      el.inpRoundoffAmount.value = calc.roundOff.toFixed(2);
-    }
-
-    // Update Sheet Header & Parties (fixed logo)
-    el.invLogoImg.src = DEFAULT_LOGO_SRC;
-    el.pvClientName.textContent = state.clientName || '';
-    el.pvClientAddress.textContent = state.clientAddress || '';
-
+  function buildPartiesHtml() {
     const cleanClientGstin = (state.clientGstin || '').trim();
-    if (cleanClientGstin) {
-      el.pvClientGstinWrap.classList.remove('hidden');
-      el.pvClientGstin.textContent = cleanClientGstin;
-    } else {
-      el.pvClientGstinWrap.classList.add('hidden');
-    }
+    const clientGstinHtml = cleanClientGstin
+      ? `<div class="inv-client-gstin"><strong>GSTIN</strong> ${escapeHtml(cleanClientGstin)}</div>`
+      : '';
 
-    el.pvSellerAddr1.textContent = state.seller.addr1 || '';
-    el.pvSellerAddr2.textContent = state.seller.addr2 || '';
-    el.pvSellerMobile.textContent = state.seller.mobile || '';
-    el.pvSellerGstin.textContent = state.seller.gstin || '';
-    el.pvSellerState.textContent = state.seller.state || '';
-    el.pvSellerStateCode.textContent = state.seller.stateCode || '';
-    el.pvSellerEmail.textContent = state.seller.email || '';
+    return `
+      <div class="inv-parties-grid">
+        <div class="inv-client-col">
+          <div class="inv-label-red">NAME OF THE CLIENT</div>
+          <div class="inv-client-name">${escapeHtml(state.clientName || '')}</div>
+          <div class="inv-client-addr">${escapeHtml(state.clientAddress || '')}</div>
+          ${clientGstinHtml}
+        </div>
+        <div class="inv-seller-col">
+          <div>${escapeHtml(state.seller.addr1 || '')}</div>
+          <div>
+            <span>${escapeHtml(state.seller.addr2 || '')}</span>
+            <span class="pipe-sep">|</span>
+            <span>Mobile ${escapeHtml(state.seller.mobile || '')}</span>
+          </div>
+          <div class="inv-seller-gstin">
+            <strong>GSTIN ${escapeHtml(state.seller.gstin || '')}</strong>
+          </div>
+          <div>
+            <span>State ${escapeHtml(state.seller.state || '')}</span>
+            <span class="pipe-sep">|</span>
+            <span>State code ${escapeHtml(state.seller.stateCode || '')}</span>
+          </div>
+          <div>${escapeHtml(state.seller.email || '')}</div>
+        </div>
+      </div>
+    `;
+  }
 
-    el.pvProject.textContent = state.project || '';
-    el.pvInvoiceNo.textContent = state.invoiceNo || '';
-    el.pvInvoiceDate.textContent = formatDisplayDate(state.invoiceDate);
+  function buildMetaHtml() {
+    return `
+      <div class="inv-meta-grid">
+        <div class="inv-meta-cell">
+          <div class="inv-label-red">PROJECT</div>
+          <div class="inv-meta-val">${escapeHtml(state.project || '')}</div>
+        </div>
+        <div class="inv-meta-cell">
+          <div class="inv-label-red">INVOICE NO.</div>
+          <div class="inv-meta-val">${escapeHtml(state.invoiceNo || '')}</div>
+        </div>
+        <div class="inv-meta-cell">
+          <div class="inv-label-red">INVOICE DATE</div>
+          <div class="inv-meta-val">${escapeHtml(formatDisplayDate(state.invoiceDate))}</div>
+        </div>
+      </div>
+    `;
+  }
 
-    // Fixed Center Watermark
-    el.invWatermark.classList.remove('hidden');
-    el.invWatermarkImg.src = DEFAULT_LOGO_SRC;
-    el.invWatermarkImg.style.opacity = '0.13';
-    el.invWatermarkImg.style.width = '58%';
+  function buildContinuationHtml(pageNum, totalPages) {
+    return `
+      <div class="inv-cont-strip">
+        <div class="inv-meta-cell">
+          <div class="inv-label-red">CLIENT</div>
+          <div class="inv-meta-val">${escapeHtml(state.clientName || '')}</div>
+        </div>
+        <div class="inv-meta-cell">
+          <div class="inv-label-red">INVOICE NO.</div>
+          <div class="inv-meta-val">${escapeHtml(state.invoiceNo || '')}</div>
+        </div>
+        <div class="inv-meta-cell">
+          <div class="inv-label-red">INVOICE DATE</div>
+          <div class="inv-meta-val">${escapeHtml(formatDisplayDate(state.invoiceDate))}</div>
+        </div>
+        <div class="inv-meta-cell">
+          <div class="inv-label-red">PAGE</div>
+          <div class="inv-meta-val">${pageNum} of ${totalPages}</div>
+        </div>
+      </div>
+    `;
+  }
 
-    // Line Items on Sheet
-    el.pvItemsRows.innerHTML = '';
-    calc.itemsComputed.forEach((item, idx) => {
-      const row = document.createElement('div');
-      row.className = 'inv-item-row';
-      const sno = String(idx + 1).padStart(2, '0');
-      row.innerHTML = `
-        <div class="col-sno">${sno}</div>
-        <div class="col-desc">${escapeHtml(item.description || '')}</div>
-        <div class="col-hsn">${escapeHtml(item.hsn || '')}</div>
-        <div class="col-qty">${item.qty ? item.qty : ''}</div>
-        <div class="col-rate">${item.rate ? formatINR(item.rate) : ''}</div>
-        <div class="col-amt">${item.amount ? formatINR(item.amount) : ''}</div>
-      `;
-      el.pvItemsRows.appendChild(row);
-    });
-
-    // Totals Rows on Sheet
+  function buildTotalsRowsHtml(calc, showRoundOffRow) {
     const totalsHtml = [];
     totalsHtml.push(`
       <div class="inv-total-row">
@@ -655,25 +629,348 @@
         <div class="inv-total-val">${formatINR(calc.grandTotal)}</div>
       </div>
     `);
+    return totalsHtml.join('');
+  }
 
-    el.pvTotalsRows.innerHTML = totalsHtml.join('');
+  function buildSummaryHtml(calc, showRoundOffRow) {
+    const signImgHtml = state.seller.signDataUrl
+      ? `<img src="${escapeAttr(state.seller.signDataUrl)}" alt="Authorised Signature" />`
+      : '';
 
-    // Words, Declaration, Signatory, Footer
-    el.pvAmountWords.textContent = state.amountWords || '';
-    el.pvDeclaration.textContent = state.seller.declaration || '';
-    el.pvForCompany.textContent = `For ${state.seller.name || 'The Art Kommune'}`;
-    el.pvSignatoryLabel.textContent = state.seller.signatoryLabel || 'Authorised signatory';
+    return `
+      <div class="inv-totals-grid">
+        <div class="inv-totals-blank"></div>
+        <div class="inv-totals-rows">${buildTotalsRowsHtml(calc, showRoundOffRow)}</div>
+      </div>
+      <div class="inv-words-box">
+        <div class="inv-label-red">AMOUNT IN WORDS (INR)</div>
+        <div class="inv-words-val">${escapeHtml(state.amountWords || '')}</div>
+      </div>
+      <div class="inv-sign-grid">
+        <div class="inv-decl-col">
+          <div class="inv-label-red">DECLARATION</div>
+          <div class="inv-decl-text">${escapeHtml(state.seller.declaration || '')}</div>
+        </div>
+        <div class="inv-auth-col">
+          <div class="inv-for-company">For ${escapeHtml(state.seller.name || 'The Art Kommune')}</div>
+          <div class="inv-sign-img-slot">${signImgHtml}</div>
+          <div class="inv-auth-label">${escapeHtml(state.seller.signatoryLabel || 'Authorised signatory')}</div>
+        </div>
+      </div>
+    `;
+  }
 
-    if (state.seller.signDataUrl) {
-      el.pvSignImg.src = state.seller.signDataUrl;
-      el.pvSignImg.classList.remove('hidden');
+  function buildFooterHtml(pageNum, totalPages) {
+    const fullAddr = [state.seller.addr1, state.seller.addr2].filter(Boolean).join(', ');
+    const pageTag = totalPages > 1
+      ? `<div class="inv-footer-page">Page ${pageNum} of ${totalPages}</div>`
+      : '';
+    return `
+      <div class="inv-footer-wrap">
+        <div class="inv-red-rule"></div>
+        <div class="inv-footer-text">
+          <div>
+            Registered Office <span class="pipe-sep">|</span>
+            <span>${escapeHtml(fullAddr)}</span>
+          </div>
+          <div class="inv-footer-gstin">
+            <strong>GSTIN ${escapeHtml(state.seller.gstin || '')}</strong>
+          </div>
+          ${pageTag}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildItemRowsHtml(indexedItems) {
+    if (!indexedItems.length) {
+      return '<div class="inv-cont-note">Continued from previous page — Invoice Summary</div>';
+    }
+    return indexedItems
+      .map(({ item, sno }) => `
+        <div class="inv-item-row">
+          <div class="col-sno">${sno}</div>
+          <div class="col-desc">${escapeHtml(item.description || '')}</div>
+          <div class="col-hsn">${escapeHtml(item.hsn || '')}</div>
+          <div class="col-qty">${item.qty ? item.qty : ''}</div>
+          <div class="col-rate">${item.rate ? formatINR(item.rate) : ''}</div>
+          <div class="col-amt">${item.amount ? formatINR(item.amount) : ''}</div>
+        </div>
+      `)
+      .join('');
+  }
+
+  function buildPageNode({
+    pageNum,
+    totalPages,
+    indexedItems,
+    includeSummary,
+    calc,
+    showRoundOffRow,
+    isPaginated,
+    isMeasuring
+  }) {
+    const sheet = document.createElement('article');
+    sheet.className = 'invoice-sheet';
+    if (isPaginated) sheet.classList.add('is-paginated');
+    if (isMeasuring) sheet.classList.add('is-measuring');
+
+    const topMeta = pageNum === 1
+      ? buildPartiesHtml() + buildMetaHtml()
+      : buildContinuationHtml(pageNum, totalPages);
+
+    const summaryBlock = includeSummary ? buildSummaryHtml(calc, showRoundOffRow) : '';
+
+    sheet.innerHTML = `
+      ${buildLetterheadHtml()}
+      ${topMeta}
+      <div class="inv-table-wrap">
+        <div class="inv-table-head">
+          <div class="col-sno">S NO.</div>
+          <div class="col-desc">DESCRIPTION</div>
+          <div class="col-hsn">HSN</div>
+          <div class="col-qty">QTY</div>
+          <div class="col-rate">RATE (INR)</div>
+          <div class="col-amt">AMOUNT (INR)</div>
+        </div>
+        <div class="inv-table-body">
+          <div class="inv-watermark">
+            <img src="${DEFAULT_LOGO_SRC}" alt="" style="opacity:0.13;width:58%;" />
+          </div>
+          <div class="inv-col-guides" aria-hidden="true">
+            <div class="col-sno"></div>
+            <div class="col-desc"></div>
+            <div class="col-hsn"></div>
+            <div class="col-qty"></div>
+            <div class="col-rate"></div>
+            <div class="col-amt"></div>
+          </div>
+          <div class="inv-rows-layer">${buildItemRowsHtml(indexedItems)}</div>
+        </div>
+        ${summaryBlock}
+      </div>
+      ${buildFooterHtml(pageNum, totalPages)}
+    `;
+    return sheet;
+  }
+
+  function measureMaxA4HeightPx() {
+    const probe = document.createElement('div');
+    probe.style.height = '294mm';
+    el.measureSandbox.appendChild(probe);
+    const h = probe.getBoundingClientRect().height || 1111;
+    el.measureSandbox.removeChild(probe);
+    return h - 2; // safety margin to prevent browser blank-page spillover
+  }
+
+  function renderPaginatedInvoice(calc, showRoundOffRow) {
+    const indexedItems = calc.itemsComputed.map((item, idx) => ({
+      item,
+      sno: String(idx + 1).padStart(2, '0')
+    }));
+
+    el.measureSandbox.innerHTML = '';
+    const maxPageHeightPx = measureMaxA4HeightPx();
+
+    // 1. Measure single-page layout first
+    const fullProbe = buildPageNode({
+      pageNum: 1,
+      totalPages: 1,
+      indexedItems,
+      includeSummary: true,
+      calc,
+      showRoundOffRow,
+      isPaginated: false,
+      isMeasuring: true
+    });
+    el.measureSandbox.appendChild(fullProbe);
+
+    const fullHeight = fullProbe.getBoundingClientRect().height;
+    let pagePlans;
+
+    if (fullHeight <= maxPageHeightPx || indexedItems.length === 0) {
+      pagePlans = [{ items: indexedItems, includeSummary: true }];
     } else {
-      el.pvSignImg.classList.add('hidden');
+      // 2. Multi-page pagination: measure item heights & summary height
+      const rowNodes = Array.from(fullProbe.querySelectorAll('.inv-item-row'));
+      const itemHeights = rowNodes.map((r) => r.getBoundingClientRect().height);
+
+      const totalsEl = fullProbe.querySelector('.inv-totals-grid');
+      const wordsEl = fullProbe.querySelector('.inv-words-box');
+      const signEl = fullProbe.querySelector('.inv-sign-grid');
+      const summaryHeight =
+        (totalsEl ? totalsEl.getBoundingClientRect().height : 0) +
+        (wordsEl ? wordsEl.getBoundingClientRect().height : 0) +
+        (signEl ? signEl.getBoundingClientRect().height : 0);
+
+      // Measure Page 1 and Page 2+ chrome base heights (with 0 items and no summary)
+      const p1BaseNode = buildPageNode({
+        pageNum: 1,
+        totalPages: 2,
+        indexedItems: [],
+        includeSummary: false,
+        calc,
+        showRoundOffRow,
+        isPaginated: false,
+        isMeasuring: true
+      });
+      p1BaseNode.querySelector('.inv-rows-layer').innerHTML = '';
+      el.measureSandbox.appendChild(p1BaseNode);
+      const p1BaseHeight = p1BaseNode.getBoundingClientRect().height;
+
+      const pNBaseNode = buildPageNode({
+        pageNum: 2,
+        totalPages: 2,
+        indexedItems: [],
+        includeSummary: false,
+        calc,
+        showRoundOffRow,
+        isPaginated: false,
+        isMeasuring: true
+      });
+      pNBaseNode.querySelector('.inv-rows-layer').innerHTML = '';
+      el.measureSandbox.appendChild(pNBaseNode);
+      const pNBaseHeight = pNBaseNode.getBoundingClientRect().height;
+
+      const rowBuffer = 10;
+      const pages = [];
+      let cursor = 0;
+
+      while (cursor < indexedItems.length) {
+        const isFirst = pages.length === 0;
+        const baseH = isFirst ? p1BaseHeight : pNBaseHeight;
+        let usedH = baseH + rowBuffer;
+        const bucket = [];
+
+        while (cursor < indexedItems.length) {
+          const h = itemHeights[cursor] || 30;
+          if (bucket.length > 0 && usedH + h > maxPageHeightPx) {
+            break;
+          }
+          bucket.push({ entry: indexedItems[cursor], height: h });
+          usedH += h;
+          cursor++;
+        }
+        pages.push({ items: bucket, usedH });
+      }
+
+      // Ensure Summary (Totals + Words + Signatory) fits on the last page
+      const lastPage = pages[pages.length - 1];
+      if (lastPage.usedH + summaryHeight <= maxPageHeightPx) {
+        pagePlans = pages.map((p, idx) => ({
+          items: p.items.map((x) => x.entry),
+          includeSummary: idx === pages.length - 1
+        }));
+      } else if (lastPage.items.length > 1) {
+        // Move up to 2 trailing items onto the final page so Summary + items share Page N cleanly
+        const moved = [lastPage.items.pop()];
+        let movedH = pNBaseHeight + rowBuffer + moved[0].height;
+        while (lastPage.items.length > 1 && moved.length < 2 && movedH + summaryHeight <= maxPageHeightPx) {
+          const candidate = lastPage.items[lastPage.items.length - 1];
+          if (movedH + candidate.height + summaryHeight <= maxPageHeightPx) {
+            moved.unshift(lastPage.items.pop());
+            movedH += candidate.height;
+          } else {
+            break;
+          }
+        }
+        if (movedH + summaryHeight <= maxPageHeightPx) {
+          pages.push({ items: moved, usedH: movedH });
+          pagePlans = pages.map((p, idx) => ({
+            items: p.items.map((x) => x.entry),
+            includeSummary: idx === pages.length - 1
+          }));
+        } else {
+          // Put moved items back and append a dedicated final summary page
+          lastPage.items.push(...moved);
+          pagePlans = pages.map((p) => ({
+            items: p.items.map((x) => x.entry),
+            includeSummary: false
+          }));
+          pagePlans.push({ items: [], includeSummary: true });
+        }
+      } else {
+        pagePlans = pages.map((p) => ({
+          items: p.items.map((x) => x.entry),
+          includeSummary: false
+        }));
+        pagePlans.push({ items: [], includeSummary: true });
+      }
     }
 
-    const fullAddr = [state.seller.addr1, state.seller.addr2].filter(Boolean).join(', ');
-    el.pvFooterAddress.textContent = fullAddr;
-    el.pvFooterGstin.textContent = state.seller.gstin || '';
+    el.measureSandbox.innerHTML = '';
+
+    // 3. Render final paginated sheets into preview
+    const totalPages = pagePlans.length;
+    const isPaginated = totalPages > 1;
+    el.previewPagesInner.innerHTML = '';
+
+    pagePlans.forEach((plan, idx) => {
+      const pageNode = buildPageNode({
+        pageNum: idx + 1,
+        totalPages,
+        indexedItems: plan.items,
+        includeSummary: plan.includeSummary,
+        calc,
+        showRoundOffRow,
+        isPaginated,
+        isMeasuring: false
+      });
+      el.previewPagesInner.appendChild(pageNode);
+    });
+
+    if (el.previewPageCount) {
+      el.previewPageCount.textContent = totalPages > 1
+        ? `Live A4 Invoice Preview · ${totalPages} Pages`
+        : 'Live A4 Invoice Preview';
+    }
+  }
+
+  // Render Preview & Calculator Summary
+  function renderPreview() {
+    const calc = calculateTotals(state);
+
+    // Auto Amount in Words unless manually overridden
+    if (!state.manualAmountWords) {
+      state.amountWords = numberToIndianWords(calc.grandTotal);
+      el.inpAmountWords.value = state.amountWords;
+    }
+
+    // Update Editor Calculator Summary Box
+    el.sumSubtotal.textContent = `₹ ${formatINR(calc.taxableSubtotal)}`;
+
+    if (state.taxMode === 'CGST_SGST') {
+      const halfRate = round2(calc.effectiveRate / 2);
+      el.sumTaxLine1.classList.remove('hidden');
+      el.sumTaxLine2.classList.remove('hidden');
+      el.sumTaxLabel1.textContent = `CGST (${formatRateLabel(halfRate)})`;
+      el.sumTaxVal1.textContent = `₹ ${formatINR(calc.cgst)}`;
+      el.sumTaxLabel2.textContent = `SGST (${formatRateLabel(halfRate)})`;
+      el.sumTaxVal2.textContent = `₹ ${formatINR(calc.sgst)}`;
+    } else if (state.taxMode === 'IGST' || state.taxMode === 'GST') {
+      el.sumTaxLine1.classList.remove('hidden');
+      el.sumTaxLine2.classList.add('hidden');
+      el.sumTaxLabel1.textContent = `${state.taxMode} (${formatRateLabel(calc.effectiveRate)})`;
+      el.sumTaxVal1.textContent = `₹ ${formatINR(calc.totalTax)}`;
+    } else {
+      el.sumTaxLine1.classList.add('hidden');
+      el.sumTaxLine2.classList.add('hidden');
+    }
+
+    const roundoffActive = state.roundOffMode !== 'off';
+    const showRoundOffRow = roundoffActive && (state.showZeroRoundOff || calc.roundOff !== 0 || state.roundOffMode === 'custom');
+    el.sumRoundoffLine.classList.toggle('hidden', !roundoffActive);
+    el.sumRoundoff.textContent = `₹ ${formatSignedINR(calc.roundOff)}`;
+    el.sumTotal.textContent = `₹ ${formatINR(calc.grandTotal)}`;
+    if (el.mobileTotalPill) {
+      el.mobileTotalPill.textContent = `₹ ${formatINR(calc.grandTotal)}`;
+    }
+
+    if (document.activeElement !== el.inpRoundoffAmount) {
+      el.inpRoundoffAmount.value = calc.roundOff.toFixed(2);
+    }
+
+    renderPaginatedInvoice(calc, showRoundOffRow);
 
     updateHistoryBadge();
     saveDraft();
@@ -691,14 +988,14 @@
   }
 
   function getCurrentScale() {
-    const sheetWidthPx = el.invoiceSheet.offsetWidth || 794;
+    const sheetWidthPx = el.previewPagesInner.offsetWidth || 794;
     const stageWidth = Math.max(200, el.previewStage.clientWidth - getStagePaddingX());
     return Math.min(1, Math.max(0.28, stageWidth / sheetWidthPx));
   }
 
   function applyZoom() {
-    const sheetWidthPx = el.invoiceSheet.offsetWidth || 794;
-    const naturalHeight = el.invoiceSheet.offsetHeight || 1122;
+    const sheetWidthPx = el.previewPagesInner.offsetWidth || 794;
+    const naturalHeight = el.previewPagesInner.offsetHeight || 1122;
     let scale = 1;
 
     if (zoomMode === 'fit') {
@@ -710,7 +1007,7 @@
       el.zoomLabel.textContent = `${Math.round(scale * 100)}%`;
     }
 
-    el.invoiceSheet.style.transform = `scale(${scale})`;
+    el.previewPagesInner.style.transform = `scale(${scale})`;
     el.previewScaleWrap.style.width = `${Math.round(sheetWidthPx * scale)}px`;
     el.previewScaleWrap.style.height = `${Math.round(naturalHeight * scale)}px`;
   }
@@ -907,17 +1204,43 @@
       });
     });
 
-    // Toolbar Actions
-    function triggerPrint() {
-      const prevTitle = document.title;
+    // Toolbar Actions & Print Lifecycle (Desktop + MacBook + iPhone Safari)
+    let savedTitleBeforePrint = document.title;
+    let savedViewBeforePrint = null;
+
+    function prepareForPrint() {
+      savedTitleBeforePrint = document.title;
       const safeInv = (state.invoiceNo || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_');
       const safeClient = (state.clientName || 'Client').trim().slice(0, 28).replace(/[^a-zA-Z0-9_-]/g, '_');
       document.title = `Tax_Invoice_${safeInv}_${safeClient}`;
-      window.print();
-      setTimeout(() => {
-        document.title = prevTitle;
-      }, 400);
+
+      // Ensure preview is visible on mobile Safari before print snapshot
+      if (window.innerWidth <= 1050 && el.appShell.dataset.mobileView !== 'preview') {
+        savedViewBeforePrint = el.appShell.dataset.mobileView;
+        el.appShell.dataset.mobileView = 'preview';
+      }
+      el.previewPagesInner.style.transform = 'none';
+      el.previewScaleWrap.style.width = '';
+      el.previewScaleWrap.style.height = '';
     }
+
+    function restoreAfterPrint() {
+      document.title = savedTitleBeforePrint;
+      if (savedViewBeforePrint) {
+        el.appShell.dataset.mobileView = savedViewBeforePrint;
+        savedViewBeforePrint = null;
+      }
+      requestAnimationFrame(applyZoom);
+    }
+
+    function triggerPrint() {
+      prepareForPrint();
+      window.print();
+      setTimeout(restoreAfterPrint, 500);
+    }
+
+    window.addEventListener('beforeprint', prepareForPrint);
+    window.addEventListener('afterprint', restoreAfterPrint);
 
     el.btnPrint.addEventListener('click', triggerPrint);
     el.btnPreviewPrint.addEventListener('click', triggerPrint);

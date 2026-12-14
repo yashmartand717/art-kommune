@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#9e0b16" />
   <title>The Art Kommune — Tax Invoice Generator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -233,7 +236,7 @@
       <div class="preview-toolbar no-print">
         <div class="preview-status">
           <span class="dot"></span>
-          <span>Live A4 Invoice Preview</span>
+          <span id="preview-page-count">Live A4 Invoice Preview</span>
         </div>
         <div class="zoom-controls">
           <button type="button" id="btn-zoom-out" class="btn btn-xs btn-ghost" title="Zoom out">−</button>
@@ -246,141 +249,7 @@
 
       <div class="preview-stage" id="preview-stage">
         <div class="preview-scale-wrap" id="preview-scale-wrap">
-          <!-- Exact A4 Invoice Sheet -->
-          <article class="invoice-sheet" id="invoice-sheet">
-          <!-- Top Header -->
-          <div class="inv-header">
-            <div class="inv-title-wrap">
-              <h1 class="inv-title">Tax Invoice</h1>
-              <div class="inv-title-accent"></div>
-            </div>
-            <div class="inv-logo-wrap">
-              <img id="inv-logo-img" src="assets/logo.jpg" alt="The Art Kommune Logo" />
-            </div>
-          </div>
-
-          <div class="inv-red-rule"></div>
-
-          <!-- Client & Seller Details Grid -->
-          <div class="inv-parties-grid">
-            <div class="inv-client-col">
-              <div class="inv-label-red">NAME OF THE CLIENT</div>
-              <div class="inv-client-name" id="pv-client-name">AHLUWALIACONTRACT (I) LTD</div>
-              <div class="inv-client-addr" id="pv-client-address"></div>
-              <div class="inv-client-gstin hidden" id="pv-client-gstin-wrap">
-                <strong>GSTIN</strong> <span id="pv-client-gstin"></span>
-              </div>
-            </div>
-            <div class="inv-seller-col">
-              <div id="pv-seller-addr1">250, Ground Floor, Kailash Hills, East of Kailash</div>
-              <div>
-                <span id="pv-seller-addr2">New Delhi 110065, India</span>
-                <span class="pipe-sep">|</span>
-                <span>Mobile <span id="pv-seller-mobile">+91 98990 97791</span></span>
-              </div>
-              <div class="inv-seller-gstin">
-                <strong>GSTIN <span id="pv-seller-gstin">07BLJPS6061G2ZS</span></strong>
-              </div>
-              <div>
-                <span>State <span id="pv-seller-state">Delhi</span></span>
-                <span class="pipe-sep">|</span>
-                <span>State code <span id="pv-seller-state-code">07</span></span>
-              </div>
-              <div id="pv-seller-email">theartkommune1@gmail.com</div>
-            </div>
-          </div>
-
-          <!-- Project / Invoice No / Date Strip -->
-          <div class="inv-meta-grid">
-            <div class="inv-meta-cell">
-              <div class="inv-label-red">PROJECT</div>
-              <div class="inv-meta-val" id="pv-project">CHANDIGARH RAILWAY STATION</div>
-            </div>
-            <div class="inv-meta-cell">
-              <div class="inv-label-red">INVOICE NO.</div>
-              <div class="inv-meta-val" id="pv-invoice-no">09-2627</div>
-            </div>
-            <div class="inv-meta-cell">
-              <div class="inv-label-red">INVOICE DATE</div>
-              <div class="inv-meta-val" id="pv-invoice-date">13/12/2026</div>
-            </div>
-          </div>
-
-          <!-- Main Table Area -->
-          <div class="inv-table-wrap">
-            <!-- Header Row -->
-            <div class="inv-table-head">
-              <div class="col-sno">S NO.</div>
-              <div class="col-desc">DESCRIPTION</div>
-              <div class="col-hsn">HSN</div>
-              <div class="col-qty">QTY</div>
-              <div class="col-rate">RATE (INR)</div>
-              <div class="col-amt">AMOUNT (INR)</div>
-            </div>
-
-            <!-- Items Body with Full-Height Column Lines & Center Watermark -->
-            <div class="inv-table-body" id="inv-table-body">
-              <!-- Center Watermark -->
-              <div class="inv-watermark" id="inv-watermark">
-                <img id="inv-watermark-img" src="assets/logo.jpg" alt="" />
-              </div>
-
-              <!-- Vertical Column Dividers -->
-              <div class="inv-col-guides" aria-hidden="true">
-                <div class="col-sno"></div>
-                <div class="col-desc"></div>
-                <div class="col-hsn"></div>
-                <div class="col-qty"></div>
-                <div class="col-rate"></div>
-                <div class="col-amt"></div>
-              </div>
-
-              <!-- Dynamic Line Item Rows -->
-              <div class="inv-rows-layer" id="pv-items-rows"></div>
-            </div>
-
-            <!-- Totals Section -->
-            <div class="inv-totals-grid">
-              <div class="inv-totals-blank"></div>
-              <div class="inv-totals-rows" id="pv-totals-rows"></div>
-            </div>
-
-            <!-- Amount in Words -->
-            <div class="inv-words-box">
-              <div class="inv-label-red">AMOUNT IN WORDS (INR)</div>
-              <div class="inv-words-val" id="pv-amount-words"></div>
-            </div>
-
-            <!-- Declaration & Signatory -->
-            <div class="inv-sign-grid">
-              <div class="inv-decl-col">
-                <div class="inv-label-red">DECLARATION</div>
-                <div class="inv-decl-text" id="pv-declaration"></div>
-              </div>
-              <div class="inv-auth-col">
-                <div class="inv-for-company" id="pv-for-company">For The Art Kommune</div>
-                <div class="inv-sign-img-slot">
-                  <img id="pv-sign-img" class="hidden" alt="Authorised Signature" />
-                </div>
-                <div class="inv-auth-label" id="pv-signatory-label">Authorised signatory</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Footer -->
-          <div class="inv-footer-wrap">
-            <div class="inv-red-rule"></div>
-            <div class="inv-footer-text">
-              <div>
-                Registered Office <span class="pipe-sep">|</span>
-                <span id="pv-footer-address">250, Ground Floor, Kailash Hills, East of Kailash, New Delhi 110065, India</span>
-              </div>
-              <div class="inv-footer-gstin">
-                <strong>GSTIN <span id="pv-footer-gstin">07BLJPS6061G2ZS</span></strong>
-              </div>
-            </div>
-          </div>
-        </article>
+          <div class="preview-pages-inner" id="preview-pages-inner"></div>
         </div>
       </div>
     </main>
@@ -404,6 +273,7 @@
     </div>
   </div>
 
+  <div id="measure-sandbox" class="measure-sandbox no-print" aria-hidden="true"></div>
   <script src="app.js"></script>
 </body>
 </html>
