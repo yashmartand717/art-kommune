@@ -84,10 +84,10 @@
           <div id="items-editor-list" class="items-editor-list"></div>
         </section>
 
-        <!-- Section: GST / CGST / SGST & Round Off Calculator -->
+        <!-- Section: GST / CGST / SGST & Advance Calculator -->
         <section class="card">
           <div class="card-header">
-            <h2>Tax &amp; Round Off Calculator</h2>
+            <h2>Tax &amp; Advance Calculator</h2>
           </div>
 
           <div class="calc-group">
@@ -118,29 +118,12 @@
           </div>
 
           <div class="form-grid" style="margin-top: 10px;">
-            <div class="field">
+            <div class="field span-2">
               <label for="sel-tax-basis">Calculation Basis</label>
               <select id="sel-tax-basis">
                 <option value="exclusive">Exclusive (Extra on Subtotal)</option>
                 <option value="inclusive">Inclusive (Included in Rate)</option>
               </select>
-            </div>
-            <div class="field">
-              <label for="sel-roundoff">Round Off</label>
-              <select id="sel-roundoff">
-                <option value="nearest">Auto (Nearest ₹1)</option>
-                <option value="up">Round Up (Ceil ₹1)</option>
-                <option value="down">Round Down (Floor ₹1)</option>
-                <option value="custom">Custom (Manual)</option>
-                <option value="off">Off (Exact Paise)</option>
-              </select>
-            </div>
-            <div class="field span-2">
-              <div class="label-with-action">
-                <label for="inp-roundoff-amount">Round Off Amount (₹) <span class="muted">(editable, e.g. -0.45 or +0.50)</span></label>
-                <button type="button" id="btn-auto-roundoff" class="link-btn">Auto Nearest</button>
-              </div>
-              <input type="number" id="inp-roundoff-amount" step="0.01" placeholder="0.00" />
             </div>
           </div>
 
@@ -149,18 +132,53 @@
               <input type="checkbox" id="chk-tax-extra-word" checked />
               <span>Show "extra" in tax label (e.g. IGST extra (18%))</span>
             </label>
-            <label class="checkbox-label">
-              <input type="checkbox" id="chk-show-zero-roundoff" checked />
-              <span>Always show Round Off row when enabled</span>
-            </label>
+          </div>
+
+          <!-- Auto Advance Section -->
+          <div class="adv-divider"></div>
+          <div class="calc-group">
+            <label class="group-label">Advance Payment <span class="muted">(auto-adjusts final price)</span></label>
+            <div class="segmented" id="advance-mode-group" role="group" aria-label="Advance Mode">
+              <button type="button" class="seg-btn active" data-adv-mode="none">None</button>
+              <button type="button" class="seg-btn" data-adv-mode="pct_subtotal">% Subtotal</button>
+              <button type="button" class="seg-btn" data-adv-mode="pct_total">% Total</button>
+              <button type="button" class="seg-btn" data-adv-mode="fixed">Fixed (₹)</button>
+            </div>
+          </div>
+
+          <div class="adv-details" id="adv-details">
+            <div class="rate-pills" id="advance-pct-pills" style="margin-top: 8px;">
+              <button type="button" class="pill-btn" data-adv-pct="10">10%</button>
+              <button type="button" class="pill-btn" data-adv-pct="25">25%</button>
+              <button type="button" class="pill-btn" data-adv-pct="30">30%</button>
+              <button type="button" class="pill-btn" data-adv-pct="50">50%</button>
+            </div>
+            <div class="form-grid" style="margin-top: 8px;">
+              <div class="field">
+                <label for="inp-advance-value" id="lbl-advance-value">Advance Amount (₹)</label>
+                <div class="adv-input-wrap">
+                  <input type="number" id="inp-advance-value" min="0" step="any" placeholder="0" />
+                  <span id="lbl-advance-unit">₹</span>
+                </div>
+              </div>
+              <div class="field">
+                <label for="sel-advance-timing">Deduct Advance</label>
+                <select id="sel-advance-timing">
+                  <option value="after_tax">After GST (From Final Total)</option>
+                  <option value="before_tax">Before GST (From Subtotal)</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           <div class="calc-summary-box" id="calc-summary-box">
-            <div class="sum-line"><span>Taxable Subtotal</span><strong id="sum-subtotal">₹ 0.00</strong></div>
+            <div class="sum-line"><span>Subtotal</span><strong id="sum-subtotal">₹ 0.00</strong></div>
+            <div class="sum-line hidden is-adv-sum" id="sum-adv-before-line"><span id="sum-adv-before-label">Less: Advance</span><strong id="sum-adv-before-val">-₹ 0.00</strong></div>
+            <div class="sum-line hidden" id="sum-net-taxable-line"><span>Taxable Balance</span><strong id="sum-net-taxable-val">₹ 0.00</strong></div>
             <div class="sum-line" id="sum-tax-line-1"><span id="sum-tax-label-1">IGST (18%)</span><strong id="sum-tax-val-1">₹ 0.00</strong></div>
             <div class="sum-line hidden" id="sum-tax-line-2"><span id="sum-tax-label-2">SGST (9%)</span><strong id="sum-tax-val-2">₹ 0.00</strong></div>
-            <div class="sum-line" id="sum-roundoff-line"><span>Round Off</span><strong id="sum-roundoff">₹ 0.00</strong></div>
-            <div class="sum-line total"><span>Grand Total (INR)</span><strong id="sum-total">₹ 0.00</strong></div>
+            <div class="sum-line hidden is-adv-sum" id="sum-adv-after-line"><span id="sum-adv-after-label">Less: Advance</span><strong id="sum-adv-after-val">-₹ 0.00</strong></div>
+            <div class="sum-line total"><span>Final Payable (INR)</span><strong id="sum-total">₹ 0.00</strong></div>
           </div>
 
           <div class="field" style="margin-top: 10px;">

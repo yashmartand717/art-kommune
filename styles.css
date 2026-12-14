@@ -497,6 +497,34 @@ textarea {
   color: #374151;
 }
 
+.sum-line.is-adv-sum {
+  color: #15803d;
+}
+
+.adv-divider {
+  border-top: 1px solid var(--ui-border);
+  margin: 12px 0;
+}
+
+.adv-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adv-input-wrap input {
+  flex: 1;
+  min-width: 0;
+}
+
+.adv-input-wrap span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ui-muted);
+  min-width: 14px;
+  text-align: center;
+}
+
 .sum-line.total {
   margin-top: 4px;
   padding-top: 6px;
@@ -962,9 +990,15 @@ input[type="range"] {
   font-variant-numeric: tabular-nums;
 }
 
-.inv-total-row.is-roundoff .inv-total-label {
+.inv-total-row.is-advance .inv-total-label {
   font-weight: 600;
-  color: #333;
+  color: #222;
+}
+
+.inv-total-row.is-sub-balance .inv-total-label,
+.inv-total-row.is-sub-balance .inv-total-val {
+  font-weight: 600;
+  color: #1f2937;
 }
 
 .inv-total-row.is-grand {

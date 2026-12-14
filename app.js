@@ -52,10 +52,10 @@
       taxMode: 'IGST', // 'IGST' | 'CGST_SGST' | 'GST' | 'NONE'
       gstRate: 18,
       taxBasis: 'exclusive', // 'exclusive' | 'inclusive'
-      roundOffMode: 'nearest', // 'nearest' | 'up' | 'down' | 'custom' | 'off'
-      customRoundOff: 0,
+      advanceMode: 'none', // 'none' | 'pct_subtotal' | 'pct_total' | 'fixed'
+      advanceValue: 0,
+      advanceTiming: 'after_tax', // 'after_tax' | 'before_tax'
       taxExtraWord: true,
-      showZeroRoundOff: true,
       manualAmountWords: false,
       amountWords: '',
       seller: { ...DEFAULT_SELLER, ...(sellerOverride || {}) }
@@ -76,13 +76,6 @@
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     }).format(safe);
-  }
-
-  function formatSignedINR(num) {
-    const rounded = round2(num);
-    if (rounded > 0) return `+${formatINR(rounded)}`;
-    if (rounded < 0) return `-${formatINR(Math.abs(rounded))}`;
-    return '0.00';
   }
 
   function formatDisplayDate(isoDate) {
@@ -152,7 +145,7 @@
     return `${rupeeText} Only`;
   }
 
-  // Core GST / CGST / SGST / Roundoff Calculator
+  // Core GST / CGST / SGST & Auto-Advance Calculator
   function calculateTotals(invoice) {
     const itemsComputed = invoice.items.map((item) => {
       const qty = Math.max(0, Number(item.qty) || 0);
@@ -164,71 +157,103 @@
     const rawLineSum = round2(itemsComputed.reduce((sum, it) => sum + it.amount, 0));
     const effectiveRate = invoice.taxMode === 'NONE' ? 0 : Math.max(0, Number(invoice.gstRate) || 0);
 
-    let taxableSubtotal = rawLineSum;
+    let baseSubtotal = rawLineSum;
+    let baseTax = 0;
+
+    if (invoice.taxBasis === 'inclusive' && effectiveRate > 0) {
+      baseSubtotal = round2(rawLineSum / (1 + effectiveRate / 100));
+      baseTax = round2(rawLineSum - baseSubtotal);
+    } else {
+      baseSubtotal = rawLineSum;
+      baseTax = round2(baseSubtotal * (effectiveRate / 100));
+    }
+
+    const baseGrossTotal = round2(baseSubtotal + baseTax);
+    const advanceMode = invoice.advanceMode || 'none';
+    const advanceTiming = invoice.advanceTiming || 'after_tax';
+    const rawAdvVal = Math.max(0, Number(invoice.advanceValue) || 0);
+
+    let advanceAmount = 0;
+    let advanceLabel = 'Less: Advance';
+
+    if (advanceMode === 'pct_subtotal' && rawAdvVal > 0) {
+      advanceAmount = round2(baseSubtotal * (rawAdvVal / 100));
+      advanceLabel = `Less: Advance (${formatRateLabel(rawAdvVal)})`;
+    } else if (advanceMode === 'pct_total' && rawAdvVal > 0) {
+      advanceAmount = round2(baseGrossTotal * (rawAdvVal / 100));
+      advanceLabel = `Less: Advance (${formatRateLabel(rawAdvVal)})`;
+    } else if (advanceMode === 'fixed' && rawAdvVal > 0) {
+      advanceAmount = round2(rawAdvVal);
+      advanceLabel = 'Less: Advance';
+    }
+
+    const taxableSubtotal = baseSubtotal;
+    let netTaxable = baseSubtotal;
     let totalTax = 0;
     let cgst = 0;
     let sgst = 0;
     let igst = 0;
     let gst = 0;
+    let grandTotal = 0;
 
-    if (invoice.taxBasis === 'inclusive' && effectiveRate > 0) {
-      taxableSubtotal = round2(rawLineSum / (1 + effectiveRate / 100));
-      totalTax = round2(rawLineSum - taxableSubtotal);
-    } else {
-      taxableSubtotal = rawLineSum;
-      totalTax = round2(taxableSubtotal * (effectiveRate / 100));
-    }
+    if (advanceAmount > 0 && advanceTiming === 'before_tax') {
+      advanceAmount = Math.min(advanceAmount, baseSubtotal);
+      netTaxable = Math.max(0, round2(baseSubtotal - advanceAmount));
 
-    if (invoice.taxMode === 'CGST_SGST') {
-      if (invoice.taxBasis === 'inclusive') {
-        cgst = round2(totalTax / 2);
-        sgst = round2(totalTax - cgst);
-      } else {
-        cgst = round2(taxableSubtotal * (effectiveRate / 200));
-        sgst = round2(taxableSubtotal * (effectiveRate / 200));
+      if (invoice.taxMode === 'CGST_SGST') {
+        cgst = round2(netTaxable * (effectiveRate / 200));
+        sgst = round2(netTaxable * (effectiveRate / 200));
         totalTax = round2(cgst + sgst);
+      } else if (invoice.taxMode === 'IGST') {
+        totalTax = round2(netTaxable * (effectiveRate / 100));
+        igst = totalTax;
+      } else if (invoice.taxMode === 'GST') {
+        totalTax = round2(netTaxable * (effectiveRate / 100));
+        gst = totalTax;
       }
-    } else if (invoice.taxMode === 'IGST') {
-      igst = totalTax;
-    } else if (invoice.taxMode === 'GST') {
-      gst = totalTax;
+      grandTotal = round2(netTaxable + totalTax);
     } else {
-      totalTax = 0;
-    }
+      totalTax = invoice.taxBasis === 'inclusive' && effectiveRate > 0
+        ? baseTax
+        : round2(baseSubtotal * (effectiveRate / 100));
 
-    const rawGrandTotal = round2(taxableSubtotal + totalTax);
-
-    let grandTotal = rawGrandTotal;
-    let roundOff = 0;
-
-    if (invoice.roundOffMode === 'custom') {
-      const parsedCustom = Number(invoice.customRoundOff);
-      roundOff = Number.isFinite(parsedCustom) ? round2(parsedCustom) : 0;
-      grandTotal = round2(rawGrandTotal + roundOff);
-    } else {
-      if (invoice.roundOffMode === 'nearest') {
-        grandTotal = Math.round(rawGrandTotal);
-      } else if (invoice.roundOffMode === 'up') {
-        grandTotal = Math.ceil(rawGrandTotal);
-      } else if (invoice.roundOffMode === 'down') {
-        grandTotal = Math.floor(rawGrandTotal);
+      if (invoice.taxMode === 'CGST_SGST') {
+        if (invoice.taxBasis === 'inclusive') {
+          cgst = round2(totalTax / 2);
+          sgst = round2(totalTax - cgst);
+        } else {
+          cgst = round2(baseSubtotal * (effectiveRate / 200));
+          sgst = round2(baseSubtotal * (effectiveRate / 200));
+          totalTax = round2(cgst + sgst);
+        }
+      } else if (invoice.taxMode === 'IGST') {
+        igst = totalTax;
+      } else if (invoice.taxMode === 'GST') {
+        gst = totalTax;
+      } else {
+        totalTax = 0;
       }
-      grandTotal = round2(grandTotal);
-      roundOff = round2(grandTotal - rawGrandTotal);
+
+      const grossTotal = round2(baseSubtotal + totalTax);
+      advanceAmount = Math.min(advanceAmount, grossTotal);
+      grandTotal = Math.max(0, round2(grossTotal - advanceAmount));
     }
 
     return {
       itemsComputed,
       rawLineSum,
       taxableSubtotal,
+      netTaxable,
       effectiveRate,
       totalTax,
       cgst,
       sgst,
       igst,
       gst,
-      rawGrandTotal,
-      roundOff,
+      advanceMode,
+      advanceTiming,
+      advanceAmount,
+      advanceLabel,
       grandTotal
     };
   }
@@ -309,21 +334,31 @@
     gstRatePills: document.getElementById('gst-rate-pills'),
     inpGstRate: document.getElementById('inp-gst-rate'),
     selTaxBasis: document.getElementById('sel-tax-basis'),
-    selRoundoff: document.getElementById('sel-roundoff'),
-    inpRoundoffAmount: document.getElementById('inp-roundoff-amount'),
-    btnAutoRoundoff: document.getElementById('btn-auto-roundoff'),
     chkTaxExtraWord: document.getElementById('chk-tax-extra-word'),
-    chkShowZeroRoundoff: document.getElementById('chk-show-zero-roundoff'),
+
+    advanceModeGroup: document.getElementById('advance-mode-group'),
+    advDetails: document.getElementById('adv-details'),
+    advancePctPills: document.getElementById('advance-pct-pills'),
+    lblAdvanceValue: document.getElementById('lbl-advance-value'),
+    inpAdvanceValue: document.getElementById('inp-advance-value'),
+    lblAdvanceUnit: document.getElementById('lbl-advance-unit'),
+    selAdvanceTiming: document.getElementById('sel-advance-timing'),
 
     sumSubtotal: document.getElementById('sum-subtotal'),
+    sumAdvBeforeLine: document.getElementById('sum-adv-before-line'),
+    sumAdvBeforeLabel: document.getElementById('sum-adv-before-label'),
+    sumAdvBeforeVal: document.getElementById('sum-adv-before-val'),
+    sumNetTaxableLine: document.getElementById('sum-net-taxable-line'),
+    sumNetTaxableVal: document.getElementById('sum-net-taxable-val'),
     sumTaxLine1: document.getElementById('sum-tax-line-1'),
     sumTaxLabel1: document.getElementById('sum-tax-label-1'),
     sumTaxVal1: document.getElementById('sum-tax-val-1'),
     sumTaxLine2: document.getElementById('sum-tax-line-2'),
     sumTaxLabel2: document.getElementById('sum-tax-label-2'),
     sumTaxVal2: document.getElementById('sum-tax-val-2'),
-    sumRoundoffLine: document.getElementById('sum-roundoff-line'),
-    sumRoundoff: document.getElementById('sum-roundoff'),
+    sumAdvAfterLine: document.getElementById('sum-adv-after-line'),
+    sumAdvAfterLabel: document.getElementById('sum-adv-after-label'),
+    sumAdvAfterVal: document.getElementById('sum-adv-after-val'),
     sumTotal: document.getElementById('sum-total'),
 
     inpAmountWords: document.getElementById('inp-amount-words'),
@@ -389,12 +424,25 @@
 
     el.inpGstRate.value = state.gstRate;
     el.selTaxBasis.value = state.taxBasis;
-    el.selRoundoff.value = state.roundOffMode;
-    if (state.roundOffMode === 'custom') {
-      el.inpRoundoffAmount.value = Number.isFinite(Number(state.customRoundOff)) ? state.customRoundOff : 0;
-    }
     el.chkTaxExtraWord.checked = Boolean(state.taxExtraWord);
-    el.chkShowZeroRoundoff.checked = Boolean(state.showZeroRoundOff);
+
+    // Advance controls
+    const advMode = state.advanceMode || 'none';
+    const isPct = advMode === 'pct_subtotal' || advMode === 'pct_total';
+    el.advanceModeGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.advMode === advMode);
+    });
+    el.advDetails.classList.toggle('hidden', advMode === 'none');
+    el.advancePctPills.classList.toggle('hidden', !isPct);
+    el.advancePctPills.querySelectorAll('.pill-btn').forEach((btn) => {
+      btn.classList.toggle('active', isPct && Number(btn.dataset.advPct) === Number(state.advanceValue));
+    });
+    el.lblAdvanceValue.textContent = isPct ? 'Advance Percentage (%)' : 'Advance Amount (₹)';
+    el.lblAdvanceUnit.textContent = isPct ? '%' : '₹';
+    if (document.activeElement !== el.inpAdvanceValue) {
+      el.inpAdvanceValue.value = state.advanceValue ? state.advanceValue : '';
+    }
+    el.selAdvanceTiming.value = state.advanceTiming || 'after_tax';
 
     // Active tax mode button
     el.taxModeGroup.querySelectorAll('.seg-btn').forEach((btn) => {
@@ -577,14 +625,30 @@
     `;
   }
 
-  function buildTotalsRowsHtml(calc, showRoundOffRow) {
+  function buildTotalsRowsHtml(calc) {
     const totalsHtml = [];
+    const hasAdvBefore = calc.advanceAmount > 0 && calc.advanceTiming === 'before_tax';
+    const hasAdvAfter = calc.advanceAmount > 0 && calc.advanceTiming === 'after_tax';
+
     totalsHtml.push(`
       <div class="inv-total-row">
         <div class="inv-total-label">Subtotal</div>
         <div class="inv-total-val">${formatINR(calc.taxableSubtotal)}</div>
       </div>
     `);
+
+    if (hasAdvBefore) {
+      totalsHtml.push(`
+        <div class="inv-total-row is-advance">
+          <div class="inv-total-label">${escapeHtml(calc.advanceLabel)}</div>
+          <div class="inv-total-val">-${formatINR(calc.advanceAmount)}</div>
+        </div>
+        <div class="inv-total-row is-sub-balance">
+          <div class="inv-total-label">Taxable Balance</div>
+          <div class="inv-total-val">${formatINR(calc.netTaxable)}</div>
+        </div>
+      `);
+    }
 
     if (state.taxMode === 'IGST') {
       totalsHtml.push(`
@@ -614,11 +678,11 @@
       `);
     }
 
-    if (showRoundOffRow) {
+    if (hasAdvAfter) {
       totalsHtml.push(`
-        <div class="inv-total-row is-roundoff">
-          <div class="inv-total-label">Round Off</div>
-          <div class="inv-total-val">${formatSignedINR(calc.roundOff)}</div>
+        <div class="inv-total-row is-advance">
+          <div class="inv-total-label">${escapeHtml(calc.advanceLabel)}</div>
+          <div class="inv-total-val">-${formatINR(calc.advanceAmount)}</div>
         </div>
       `);
     }
@@ -632,7 +696,7 @@
     return totalsHtml.join('');
   }
 
-  function buildSummaryHtml(calc, showRoundOffRow) {
+  function buildSummaryHtml(calc) {
     const signImgHtml = state.seller.signDataUrl
       ? `<img src="${escapeAttr(state.seller.signDataUrl)}" alt="Authorised Signature" />`
       : '';
@@ -640,7 +704,7 @@
     return `
       <div class="inv-totals-grid">
         <div class="inv-totals-blank"></div>
-        <div class="inv-totals-rows">${buildTotalsRowsHtml(calc, showRoundOffRow)}</div>
+        <div class="inv-totals-rows">${buildTotalsRowsHtml(calc)}</div>
       </div>
       <div class="inv-words-box">
         <div class="inv-label-red">AMOUNT IN WORDS (INR)</div>
@@ -706,7 +770,6 @@
     indexedItems,
     includeSummary,
     calc,
-    showRoundOffRow,
     isPaginated,
     isMeasuring
   }) {
@@ -719,7 +782,7 @@
       ? buildPartiesHtml() + buildMetaHtml()
       : buildContinuationHtml(pageNum, totalPages);
 
-    const summaryBlock = includeSummary ? buildSummaryHtml(calc, showRoundOffRow) : '';
+    const summaryBlock = includeSummary ? buildSummaryHtml(calc) : '';
 
     sheet.innerHTML = `
       ${buildLetterheadHtml()}
@@ -763,7 +826,7 @@
     return h - 2; // safety margin to prevent browser blank-page spillover
   }
 
-  function renderPaginatedInvoice(calc, showRoundOffRow) {
+  function renderPaginatedInvoice(calc) {
     const indexedItems = calc.itemsComputed.map((item, idx) => ({
       item,
       sno: String(idx + 1).padStart(2, '0')
@@ -779,7 +842,6 @@
       indexedItems,
       includeSummary: true,
       calc,
-      showRoundOffRow,
       isPaginated: false,
       isMeasuring: true
     });
@@ -810,7 +872,6 @@
         indexedItems: [],
         includeSummary: false,
         calc,
-        showRoundOffRow,
         isPaginated: false,
         isMeasuring: true
       });
@@ -824,7 +885,6 @@
         indexedItems: [],
         includeSummary: false,
         calc,
-        showRoundOffRow,
         isPaginated: false,
         isMeasuring: true
       });
@@ -912,7 +972,6 @@
         indexedItems: plan.items,
         includeSummary: plan.includeSummary,
         calc,
-        showRoundOffRow,
         isPaginated,
         isMeasuring: false
       });
@@ -957,20 +1016,29 @@
       el.sumTaxLine2.classList.add('hidden');
     }
 
-    const roundoffActive = state.roundOffMode !== 'off';
-    const showRoundOffRow = roundoffActive && (state.showZeroRoundOff || calc.roundOff !== 0 || state.roundOffMode === 'custom');
-    el.sumRoundoffLine.classList.toggle('hidden', !roundoffActive);
-    el.sumRoundoff.textContent = `₹ ${formatSignedINR(calc.roundOff)}`;
+    const hasAdvBefore = calc.advanceAmount > 0 && calc.advanceTiming === 'before_tax';
+    const hasAdvAfter = calc.advanceAmount > 0 && calc.advanceTiming === 'after_tax';
+
+    el.sumAdvBeforeLine.classList.toggle('hidden', !hasAdvBefore);
+    el.sumNetTaxableLine.classList.toggle('hidden', !hasAdvBefore);
+    if (hasAdvBefore) {
+      el.sumAdvBeforeLabel.textContent = calc.advanceLabel;
+      el.sumAdvBeforeVal.textContent = `-₹ ${formatINR(calc.advanceAmount)}`;
+      el.sumNetTaxableVal.textContent = `₹ ${formatINR(calc.netTaxable)}`;
+    }
+
+    el.sumAdvAfterLine.classList.toggle('hidden', !hasAdvAfter);
+    if (hasAdvAfter) {
+      el.sumAdvAfterLabel.textContent = calc.advanceLabel;
+      el.sumAdvAfterVal.textContent = `-₹ ${formatINR(calc.advanceAmount)}`;
+    }
+
     el.sumTotal.textContent = `₹ ${formatINR(calc.grandTotal)}`;
     if (el.mobileTotalPill) {
       el.mobileTotalPill.textContent = `₹ ${formatINR(calc.grandTotal)}`;
     }
 
-    if (document.activeElement !== el.inpRoundoffAmount) {
-      el.inpRoundoffAmount.value = calc.roundOff.toFixed(2);
-    }
-
-    renderPaginatedInvoice(calc, showRoundOffRow);
+    renderPaginatedInvoice(calc);
 
     updateHistoryBadge();
     saveDraft();
@@ -1120,40 +1188,44 @@
       renderPreview();
     });
 
-    el.selRoundoff.addEventListener('change', () => {
-      const prevCalc = calculateTotals(state);
-      state.roundOffMode = el.selRoundoff.value;
-      if (state.roundOffMode === 'custom') {
-        state.customRoundOff = prevCalc.roundOff;
-        el.inpRoundoffAmount.value = prevCalc.roundOff.toFixed(2);
-        el.inpRoundoffAmount.focus();
-        el.inpRoundoffAmount.select();
-      }
-      renderPreview();
-    });
-
-    el.inpRoundoffAmount.addEventListener('input', () => {
-      state.roundOffMode = 'custom';
-      el.selRoundoff.value = 'custom';
-      const val = el.inpRoundoffAmount.value.trim();
-      const parsed = Number(val);
-      state.customRoundOff = val === '' || val === '-' || !Number.isFinite(parsed) ? 0 : parsed;
-      renderPreview();
-    });
-
-    el.btnAutoRoundoff.addEventListener('click', () => {
-      state.roundOffMode = 'nearest';
-      el.selRoundoff.value = 'nearest';
-      renderPreview();
-    });
-
     el.chkTaxExtraWord.addEventListener('change', () => {
       state.taxExtraWord = el.chkTaxExtraWord.checked;
       renderPreview();
     });
 
-    el.chkShowZeroRoundoff.addEventListener('change', () => {
-      state.showZeroRoundOff = el.chkShowZeroRoundoff.checked;
+    // Advance Payment Controls
+    el.advanceModeGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      const nextMode = btn.dataset.advMode;
+      state.advanceMode = nextMode;
+      if (nextMode !== 'none' && (!state.advanceValue || Number(state.advanceValue) <= 0)) {
+        state.advanceValue = nextMode === 'fixed' ? 0 : 50;
+      }
+      syncFormInputs();
+      renderPreview();
+    });
+
+    el.advancePctPills.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pill-btn');
+      if (!btn) return;
+      state.advanceValue = Number(btn.dataset.advPct);
+      syncFormInputs();
+      renderPreview();
+    });
+
+    el.inpAdvanceValue.addEventListener('input', () => {
+      const parsed = Math.max(0, Number(el.inpAdvanceValue.value) || 0);
+      state.advanceValue = parsed;
+      const isPct = state.advanceMode === 'pct_subtotal' || state.advanceMode === 'pct_total';
+      el.advancePctPills.querySelectorAll('.pill-btn').forEach((btn) => {
+        btn.classList.toggle('active', isPct && Number(btn.dataset.advPct) === parsed);
+      });
+      renderPreview();
+    });
+
+    el.selAdvanceTiming.addEventListener('change', () => {
+      state.advanceTiming = el.selAdvanceTiming.value;
       renderPreview();
     });
 
