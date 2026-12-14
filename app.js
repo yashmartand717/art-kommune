@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEYS = {
-    DRAFT: 'tak_invoice_draft_v1',
+    DRAFT: 'tak_invoice_draft_v2',
     HISTORY: 'tak_invoice_history_v1',
     SELLER: 'tak_invoice_seller_v1'
   };
@@ -34,19 +34,19 @@
 
   function createDefaultInvoice(sellerOverride) {
     return {
-      invoiceNo: '09-2627',
-      invoiceDate: '2026-12-13',
-      project: 'CHANDIGARH RAILWAY STATION',
-      clientName: 'AHLUWALIACONTRACT (I) LTD',
-      clientAddress: 'Lal Bahadur Shastri International Airport,\nVaranasi',
+      invoiceNo: '',
+      invoiceDate: todayISODate(),
+      project: '',
+      clientName: '',
+      clientAddress: '',
       clientGstin: '',
       items: [
         {
           id: uid(),
-          description: 'Artwork & Custom Installation Services',
-          hsn: '9701',
-          qty: 1,
-          rate: 10000
+          description: '',
+          hsn: '',
+          qty: '',
+          rate: ''
         }
       ],
       taxMode: 'IGST', // 'IGST' | 'CGST_SGST' | 'GST' | 'NONE'
@@ -496,20 +496,20 @@
         </div>
         <div class="field">
           <label>Description</label>
-          <textarea rows="2" data-field="description" data-idx="${index}" placeholder="Enter artwork, goods, or service description...">${escapeHtml(item.description || '')}</textarea>
+          <textarea rows="2" data-field="description" data-idx="${index}" placeholder="Enter description...">${escapeHtml(item.description || '')}</textarea>
         </div>
         <div class="item-metrics-grid">
           <div class="field">
             <label>HSN</label>
-            <input type="text" data-field="hsn" data-idx="${index}" value="${escapeAttr(item.hsn || '')}" placeholder="9701" />
+            <input type="text" data-field="hsn" data-idx="${index}" value="${escapeAttr(item.hsn || '')}" placeholder="HSN / SAC" />
           </div>
           <div class="field">
             <label>Qty</label>
-            <input type="number" step="any" min="0" data-field="qty" data-idx="${index}" value="${item.qty}" />
+            <input type="number" step="any" min="0" data-field="qty" data-idx="${index}" value="${item.qty === '' || item.qty === undefined ? '' : item.qty}" placeholder="0" />
           </div>
           <div class="field">
             <label>Rate (INR)</label>
-            <input type="number" step="any" min="0" data-field="rate" data-idx="${index}" value="${item.rate}" />
+            <input type="number" step="any" min="0" data-field="rate" data-idx="${index}" value="${item.rate === '' || item.rate === undefined ? '' : item.rate}" placeholder="0.00" />
           </div>
           <div class="field">
             <label>Amount</label>
@@ -1114,7 +1114,7 @@
       if (!Number.isInteger(idx) || !field || !state.items[idx]) return;
 
       if (field === 'qty' || field === 'rate') {
-        state.items[idx][field] = target.value === '' ? 0 : Number(target.value);
+        state.items[idx][field] = target.value === '' ? '' : Number(target.value);
       } else {
         state.items[idx][field] = target.value;
       }
@@ -1145,13 +1145,13 @@
     });
 
     el.btnAddItem.addEventListener('click', () => {
-      const lastHsn = state.items.length ? state.items[state.items.length - 1].hsn : '9701';
+      const lastHsn = state.items.length ? state.items[state.items.length - 1].hsn : '';
       state.items.push({
         id: uid(),
         description: '',
-        hsn: lastHsn || '9701',
-        qty: 1,
-        rate: 0
+        hsn: lastHsn || '',
+        qty: '',
+        rate: ''
       });
       renderItemsEditor();
       renderPreview();
@@ -1349,7 +1349,7 @@
       state.clientAddress = '';
       state.clientGstin = '';
       state.project = '';
-      state.items = [{ id: uid(), description: '', hsn: '9701', qty: 1, rate: 0 }];
+      state.items = [{ id: uid(), description: '', hsn: '', qty: '', rate: '' }];
       syncFormInputs();
       renderPreview();
     });
