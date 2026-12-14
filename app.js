@@ -339,6 +339,8 @@
     advanceModeGroup: document.getElementById('advance-mode-group'),
     advDetails: document.getElementById('adv-details'),
     advancePctPills: document.getElementById('advance-pct-pills'),
+    btnAdvCustomPct: document.getElementById('btn-adv-custom-pct'),
+    inpAdvancePctCustom: document.getElementById('inp-advance-pct-custom'),
     lblAdvanceValue: document.getElementById('lbl-advance-value'),
     inpAdvanceValue: document.getElementById('inp-advance-value'),
     lblAdvanceUnit: document.getElementById('lbl-advance-unit'),
@@ -429,14 +431,22 @@
     // Advance controls
     const advMode = state.advanceMode || 'none';
     const isPct = advMode === 'pct_subtotal' || advMode === 'pct_total';
+    const advPresets = [10, 25, 30, 50];
+    const currentAdvNum = Number(state.advanceValue) || 0;
+    const isCustomAdvPct = isPct && currentAdvNum > 0 && !advPresets.includes(currentAdvNum);
+
     el.advanceModeGroup.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.advMode === advMode);
     });
     el.advDetails.classList.toggle('hidden', advMode === 'none');
     el.advancePctPills.classList.toggle('hidden', !isPct);
-    el.advancePctPills.querySelectorAll('.pill-btn').forEach((btn) => {
-      btn.classList.toggle('active', isPct && Number(btn.dataset.advPct) === Number(state.advanceValue));
+    el.advancePctPills.querySelectorAll('.pill-btn[data-adv-pct]').forEach((btn) => {
+      btn.classList.toggle('active', isPct && Number(btn.dataset.advPct) === currentAdvNum);
     });
+    el.btnAdvCustomPct.classList.toggle('active', isCustomAdvPct);
+    if (document.activeElement !== el.inpAdvancePctCustom) {
+      el.inpAdvancePctCustom.value = isPct && currentAdvNum > 0 ? currentAdvNum : '';
+    }
     el.lblAdvanceValue.textContent = isPct ? 'Advance Percentage (%)' : 'Advance Amount (₹)';
     el.lblAdvanceUnit.textContent = isPct ? '%' : '₹';
     if (document.activeElement !== el.inpAdvanceValue) {
@@ -1207,21 +1217,50 @@
     });
 
     el.advancePctPills.addEventListener('click', (e) => {
-      const btn = e.target.closest('.pill-btn');
+      const btn = e.target.closest('.pill-btn[data-adv-pct]');
       if (!btn) return;
       state.advanceValue = Number(btn.dataset.advPct);
       syncFormInputs();
       renderPreview();
     });
 
-    el.inpAdvanceValue.addEventListener('input', () => {
-      const parsed = Math.max(0, Number(el.inpAdvanceValue.value) || 0);
-      state.advanceValue = parsed;
+    el.btnAdvCustomPct.addEventListener('click', () => {
+      if (state.advanceMode !== 'pct_subtotal' && state.advanceMode !== 'pct_total') {
+        state.advanceMode = 'pct_subtotal';
+      }
+      syncFormInputs();
+      el.inpAdvancePctCustom.focus();
+      el.inpAdvancePctCustom.select();
+    });
+
+    function updateAdvanceValueFromInput(rawVal, sourceInput) {
       const isPct = state.advanceMode === 'pct_subtotal' || state.advanceMode === 'pct_total';
-      el.advancePctPills.querySelectorAll('.pill-btn').forEach((btn) => {
+      let parsed = Math.max(0, Number(rawVal) || 0);
+      if (isPct) parsed = Math.min(100, parsed);
+      state.advanceValue = parsed;
+
+      const advPresets = [10, 25, 30, 50];
+      const isCustom = isPct && parsed > 0 && !advPresets.includes(parsed);
+      el.advancePctPills.querySelectorAll('.pill-btn[data-adv-pct]').forEach((btn) => {
         btn.classList.toggle('active', isPct && Number(btn.dataset.advPct) === parsed);
       });
+      el.btnAdvCustomPct.classList.toggle('active', isCustom);
+
+      if (sourceInput !== el.inpAdvancePctCustom && isPct) {
+        el.inpAdvancePctCustom.value = parsed > 0 ? parsed : '';
+      }
+      if (sourceInput !== el.inpAdvanceValue) {
+        el.inpAdvanceValue.value = parsed > 0 ? parsed : '';
+      }
       renderPreview();
+    }
+
+    el.inpAdvancePctCustom.addEventListener('input', () => {
+      updateAdvanceValueFromInput(el.inpAdvancePctCustom.value, el.inpAdvancePctCustom);
+    });
+
+    el.inpAdvanceValue.addEventListener('input', () => {
+      updateAdvanceValueFromInput(el.inpAdvanceValue.value, el.inpAdvanceValue);
     });
 
     el.selAdvanceTiming.addEventListener('change', () => {
